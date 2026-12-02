@@ -38,9 +38,8 @@ func SetupCommand(action string) (*exec.Cmd, error) {
 			return nil, fmt.Errorf("invalid username")
 		}
 		// Avoid asking for administrator access when lingering is already enabled.
-		out, err := exec.Command("loginctl", "show-user", u.Uid, "--property=Linger", "--value").Output()
-		if err == nil && strings.TrimSpace(string(out)) == "yes" {
-			return exec.Command("systemctl", "--user", "enable", "sho-rt.service"), nil
+		if lingerEnabled(u.Uid) {
+			return lingerCommand(u.Uid), nil
 		}
 		return exec.Command("sudo", "--", "loginctl", "enable-linger", u.Username), nil
 	case "disable legacy service":
@@ -50,10 +49,18 @@ func SetupCommand(action string) (*exec.Cmd, error) {
 	}
 }
 
+func lingerCommand(uid string) *exec.Cmd {
+	return exec.Command("loginctl", "show-user", uid, "--property=Linger", "--value")
+}
+
+func lingerEnabled(uid string) bool {
+	out, err := lingerCommand(uid).Output()
+	return err == nil && strings.TrimSpace(string(out)) == "yes"
+}
+
 func EnableBootService() error {
-	out, err := exec.Command("systemctl", "--user", "enable", "sho-rt.service").CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("enable user service: %w: %s", err, out)
+	if !lingerEnabled(fmt.Sprint(os.Getuid())) {
+		return fmt.Errorf("cannot verify lingering is enabled; boot startup is not ready")
 	}
-	return nil
+	return setUserStartup(true)
 }

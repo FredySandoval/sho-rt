@@ -59,7 +59,11 @@ func New(path string, auto bool) (service.Service, error) {
 	if auto {
 		startType = "automatic"
 	}
-	return service.New(&Program{Path: path}, &service.Config{Name: "sho-rt", DisplayName: "sho-rt Link Shortener", Description: "Local short-link redirect server", Executable: exe, Arguments: []string{"--internal-service", path}, Option: service.KeyValue{"UserService": runtime.GOOS == "linux", "RunAtLoad": auto, "KeepAlive": false, "StartType": startType, "OnFailure": "restart"}})
+	options := service.KeyValue{"UserService": runtime.GOOS == "linux", "RunAtLoad": auto, "KeepAlive": false, "StartType": startType, "OnFailure": "restart"}
+	if runtime.GOOS == "linux" {
+		options["SystemdScript"] = userSystemdScript
+	}
+	return service.New(&Program{Path: path}, &service.Config{Name: "sho-rt", DisplayName: "sho-rt Link Shortener", Description: "Local short-link redirect server", Executable: exe, Arguments: []string{"--internal-service", path}, Option: options})
 }
 func Control(path, action string, auto bool) error {
 	if runtime.GOOS == "linux" {
@@ -94,6 +98,9 @@ func SetStartup(path string, auto bool) error {
 	status := Status(path)
 	if status != "running" && status != "stopped" {
 		return nil
+	}
+	if runtime.GOOS == "linux" {
+		return setUserStartup(auto)
 	}
 	if err := Control(path, "uninstall", auto); err != nil {
 		return err
